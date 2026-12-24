@@ -2,7 +2,7 @@
 
 A Home Assistant integration for controlling a MagiqTouch HVAC system through the [MagiqTouch Modbus ESP32 interface](https://github.com/mrhteriyaki/magiqtouch-modbus-esp32).
 
-![Dashboard](Images/dash.PNG)
+![Zone 1 and Zone 2 thermostat cards](Images/dashboard.png)
 
 ## Requirements
 
@@ -18,19 +18,23 @@ Copy the `custom_components/magiqtouch_modbus` folder into your Home Assistant `
 
 ## Configuration
 
-Add the integration from **Settings → Devices & Services → Add Integration**, then fill in:
+Add the integration from **Settings → Devices & Services → Add Integration** and enter the URL, then check the zones and units on the next page. If the module firmware reports them they are already filled in, otherwise enter them manually.
 
 | Setting | Description |
 | --- | --- |
-| URL | Address of the ESP32 module, e.g. `http://192.168.20.112` |
+| URL | Address of the ESP32 module, e.g. `http://esp32-aircon.local` |
 | Zones | Number of zones, 1 or 2 |
 | Evap / Heater | Tick the units installed in your system (at least one) |
 
-![Configuration](Images/config.PNG)
+| 1. Module URL | 2. Installed units |
+| --- | --- |
+| ![Setup page asking for the module URL](Images/setup-url.png) | ![Setup page for zones and units](Images/setup-units.png) |
 
 To change these later (e.g. if the module's IP address changes), use **Reconfigure** on the integration entry.
 
 ## Zones
+
+If the module firmware reports zone names (`zone1_name` / `zone2_name`), they are used in place of "Zone 1" and "Zone 2". A name set in Home Assistant takes priority.
 
 **Zone 1** controls the whole system: power, mode (Fan / Cooler / Heater) and fan speed.
 - **Heater mode:** the Swing option opens or closes the Zone 1 heater tube.
@@ -38,13 +42,12 @@ To change these later (e.g. if the module's IP address changes), use **Reconfigu
 
 **Zone 2** is a heater-only zone. Turning it on or off opens or closes the Zone 2 heater tube. Turning it on while the system is off or in another mode switches the whole system to Heater mode.
 
-## Screenshots
+| Cooler mode: fan speed 1–10, or Temperature | Fan mode: External or Recycle air |
+| --- | --- |
+| ![Fan speed menu in Cooler mode](Images/zone1-fan-speed.png) | ![Zone 1 in Fan mode with the Swing option](Images/zone1-fan-mode.png) |
 
-Fan speed selection and temperature mode:
+## Logbook
 
-![Zone 1 detail](Images/z1detail.PNG)
-![Fan speed](Images/fan.png)
+Fan speed changes are recorded in the logbook alongside mode changes:
 
-Fan speed changes are recorded in the logbook:
-
-![Dashboard with logbook](Images/Dashboard_Log.PNG)
+![Logbook showing mode and fan speed changes](Images/logbook.png)

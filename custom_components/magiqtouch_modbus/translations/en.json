@@ -4,13 +4,21 @@
       "user": {
         "title": "MagiqTouch Modbus ESP32 Interface",
         "data": {
-          "HVAC URL": "HVAC URL",
+          "HVAC URL": "HVAC URL"
+        },
+        "data_description": {
+          "HVAC URL": "URL of the ESP32 module, e.g. http://esp32-aircon.local"
+        }
+      },
+      "units": {
+        "title": "Installed units",
+        "description": "Check these match your system. They are filled in from the module if its firmware reports them.",
+        "data": {
           "Zones": "Zones",
           "Evaporative Unit": "Evaporative Unit",
           "Heater Unit": "Heater Unit"
         },
         "data_description": {
-          "HVAC URL": "URL of the ESP32 module, e.g. http://192.168.20.112",
           "Zones": "Number of heater zones (1 or 2)"
         }
       },
@@ -23,7 +31,7 @@
           "Heater Unit": "Heater Unit"
         },
         "data_description": {
-          "HVAC URL": "URL of the ESP32 module, e.g. http://192.168.20.112",
+          "HVAC URL": "URL of the ESP32 module, e.g. http://esp32-aircon.local",
           "Zones": "Number of heater zones (1 or 2)"
         }
       }

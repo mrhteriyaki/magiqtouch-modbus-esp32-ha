@@ -8,6 +8,7 @@ from homeassistant.components.climate import (
 )
 from homeassistant.const import ATTR_TEMPERATURE, PRECISION_WHOLE, UnitOfTemperature
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -85,12 +86,24 @@ class MagiqtouchZone(CoordinatorEntity[MTMODCoordinator], ClimateEntity):
         )
         self._current_temperature: float | None = None
         self._target_temperature: float | None = None
+        self._update_name()
         self._update_from_data()
 
     @callback
     def _handle_coordinator_update(self) -> None:
+        previous_name = self._attr_name
+        self._update_name()
+        if self._attr_name != previous_name and self.registry_entry is not None:
+            #HA only stores the name when the entity is added, the device page shows the stored name.
+            er.async_get(self.hass).async_update_entity(self.entity_id, original_name=self._attr_name)
         self._update_from_data()
         super()._handle_coordinator_update()
+
+    def _update_name(self) -> None:
+        #Older firmware doesn't report zone names, keep the current name if missing or blank.
+        name = self.coordinator.data.get(f"zone{self.zone}_name")
+        if isinstance(name, str) and (name := name.strip()):
+            self._attr_name = name
 
     def _update_from_data(self) -> None:
         raise NotImplementedError
