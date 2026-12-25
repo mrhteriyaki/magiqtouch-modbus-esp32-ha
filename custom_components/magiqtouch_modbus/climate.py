@@ -6,7 +6,7 @@ from homeassistant.components.climate import (
     ClimateEntityFeature,
     HVACMode,
 )
-from homeassistant.const import ATTR_TEMPERATURE, PRECISION_WHOLE, UnitOfTemperature
+from homeassistant.const import ATTR_TEMPERATURE, PRECISION_TENTHS, PRECISION_WHOLE, UnitOfTemperature
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
@@ -188,8 +188,15 @@ class MagiqtouchMainZone(MagiqtouchZone):
         if hvacmode not in (HVACMode.FAN_ONLY, HVACMode.OFF) and systemmode != MODE_COOLER_MANUAL:
             self._target_temperature = data.get("target_temp")
         self._current_temperature = None
-        if systemmode is not None and systemmode > MODE_COOLER_MANUAL:
-            self._current_temperature = self._read_current_temperature()
+        if self.coordinator.legacy_status:
+            #Older firmware reports whole degrees, only updated while using a temperature target.
+            self._attr_precision = PRECISION_WHOLE
+            if systemmode is not None and systemmode > MODE_COOLER_MANUAL:
+                self._current_temperature = self._read_current_temperature()
+        else:
+            #Reported in 0.1 degree steps in every mode, including off. Reads 0 until the panel's first update.
+            self._attr_precision = PRECISION_TENTHS
+            self._current_temperature = self._read_current_temperature() or None
 
         #Swing mode used for heater zone open/closed and fan external/recycle.
         self._attr_swing_modes = None

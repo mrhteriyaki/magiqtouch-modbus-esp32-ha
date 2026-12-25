@@ -68,6 +68,8 @@ class MTMODCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.session = async_get_clientsession(hass)
         self.failcount = 0
         self.status_path = STATUS_PATH
+        #Whether the current data came from older firmware. status_path can't be used for this, it's reset by failed polls.
+        self.legacy_status = False
         self.system_info: dict[str, Any] = {}
         self._next_system_info = 0.0
 
@@ -85,11 +87,12 @@ class MTMODCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 return self.data
             raise UpdateFailed(f"Error getting status from HVAC Magiqtouch Modbus Interface: {ex}") from ex
         self.failcount = 0
+        self.legacy_status = self.status_path == LEGACY_STATUS_PATH
         await self._async_update_system_info()
         return {**self.system_info, **data}
 
     async def _async_update_system_info(self) -> None:
-        if self.status_path == LEGACY_STATUS_PATH:
+        if self.legacy_status:
             self.system_info = {}
             return
         if time.monotonic() < self._next_system_info:

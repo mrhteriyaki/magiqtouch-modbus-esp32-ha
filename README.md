@@ -39,6 +39,7 @@ If the module firmware reports zone names (`zone1_name` / `zone2_name`), they ar
 **Zone 1** controls the whole system: power, mode (Fan / Cooler / Heater) and fan speed.
 - **Heater mode:** the Swing option opens or closes the Zone 1 heater tube.
 - **Fan mode** (with both Evap and Heater units): Swing selects External or Recycle air.
+- **Current temperature:** shown in every mode, including off, to 0.1 °C. Older module firmware (without the `/api` endpoint) only reports it in whole degrees, and it is only shown in Heater mode or Cooler mode with the fan set to Temperature.
 
 **Zone 2** is a heater-only zone. Turning it on or off opens or closes the Zone 2 heater tube. Turning it on while the system is off or in another mode switches the whole system to Heater mode.
 
