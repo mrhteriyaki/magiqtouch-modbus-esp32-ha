@@ -12,7 +12,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from .const import CONF_URL
+from .const import CONF_URL, MODE_COOLER_AUTO, MODE_HEATER
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -28,6 +28,14 @@ LEGACY_STATUS_PATH = "/"
 SYSTEM_INFO_PATH = "/systeminfo"
 SYSTEM_INFO_INTERVAL = 60 #Seconds.
 SYSTEM_INFO_RETRY_INTERVAL = 10 #After a failed request, or while the module is still detecting units.
+
+#Only requested while one of their sensors is enabled.
+NETWORK_PATH = "/network"
+ERRORS_PATH = "/errors"
+DIAGNOSTICS_INTERVAL = timedelta(seconds=60)
+
+#Temperatures read 0 until the panel's first update, and 157 when there is no sensor.
+UNREPORTED_TEMPERATURES = (0, 157)
 
 type MagiqtouchConfigEntry = ConfigEntry[MTMODCoordinator]
 
@@ -50,9 +58,13 @@ async def async_get_status(
     return await async_get_status(session, url, timeout, LEGACY_STATUS_PATH)
 
 
-async def async_get_system_info(session: ClientSession, url: str, timeout: ClientTimeout) -> dict[str, Any]:
-    async with session.get(url + SYSTEM_INFO_PATH, timeout=timeout) as response:
+async def _async_get_json(session: ClientSession, url: str, timeout: ClientTimeout) -> dict[str, Any]:
+    async with session.get(url, timeout=timeout) as response:
         return await _async_read_json(response)
+
+
+async def async_get_system_info(session: ClientSession, url: str, timeout: ClientTimeout) -> dict[str, Any]:
+    return await _async_get_json(session, url + SYSTEM_INFO_PATH, timeout)
 
 
 class MTMODCoordinator(DataUpdateCoordinator[dict[str, Any]]):
@@ -107,6 +119,14 @@ class MTMODCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             _LOGGER.debug("System info request failed, keeping last details: %s", ex)
         self._next_system_info = time.monotonic() + interval
 
+    def zone_temperature(self, zone: int) -> float | None:
+        """Return the temperature measured by the zone's control panel, None if it isn't available."""
+        #Older firmware only updates zone 1 while using a temperature target.
+        if zone == 1 and self.legacy_status and self.data.get("system_mode") not in (MODE_COOLER_AUTO, MODE_HEATER):
+            return None
+        temperature = self.data.get(f"zone{zone}_temp_sensor")
+        return None if temperature in UNREPORTED_TEMPERATURES else temperature
+
     async def async_send_command(self, payload: str) -> None:
         commandurl = self.url + "/command"
         try:
@@ -114,3 +134,24 @@ class MTMODCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 response.raise_for_status()
         except (ClientError, TimeoutError) as ex:
             raise HomeAssistantError(f"Failed to send command {payload} to {commandurl}: {ex}") from ex
+
+
+class MTMODDiagnosticsCoordinator(DataUpdateCoordinator[dict[str, Any]]):
+    """Polls a diagnostics path. Nothing is requested unless an enabled entity is listening."""
+
+    def __init__(self, hass: HomeAssistant, config_entry: MagiqtouchConfigEntry, path: str):
+        super().__init__(
+            hass,
+            logger=_LOGGER,
+            config_entry=config_entry,
+            name=f"MTMOD Diagnostics {path}",
+            update_interval=DIAGNOSTICS_INTERVAL,
+        )
+        self.url = config_entry.runtime_data.url + path
+        self.session = async_get_clientsession(hass)
+
+    async def _async_update_data(self) -> dict[str, Any]:
+        try:
+            return await _async_get_json(self.session, self.url, REQUEST_TIMEOUT)
+        except (ClientError, TimeoutError, ValueError) as ex:
+            raise UpdateFailed(f"Error getting diagnostics from {self.url}: {ex}") from ex

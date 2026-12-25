@@ -8,20 +8,21 @@ from homeassistant.components.climate import (
 )
 from homeassistant.const import ATTR_TEMPERATURE, PRECISION_TENTHS, PRECISION_WHOLE, UnitOfTemperature
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import CONF_EVAP, CONF_HEATER, CONF_ZONES, DOMAIN, EVENT_FAN_SPEED_CHANGED
+from .const import (
+    CONF_EVAP,
+    CONF_HEATER,
+    CONF_ZONES,
+    EVENT_FAN_SPEED_CHANGED,
+    MODE_COOLER_AUTO,
+    MODE_COOLER_MANUAL,
+    MODE_FAN_EXTERNAL,
+    MODE_FAN_RECYCLE,
+    MODE_HEATER,
+)
 from .coordinator import MagiqtouchConfigEntry, MTMODCoordinator
-
-#system_mode values reported by the module.
-MODE_FAN_EXTERNAL = 0
-MODE_FAN_RECYCLE = 1
-MODE_COOLER_MANUAL = 2
-MODE_COOLER_AUTO = 3
-MODE_HEATER = 4
+from .entity import MagiqtouchZoneEntity
 
 FAN_SPEEDS = [str(speed) for speed in range(1, 11)]
 FAN_MODE_TEMPERATURE = "Temperature"
@@ -30,8 +31,6 @@ SWING_ZONE_OPEN = "Zone Open"
 SWING_ZONE_CLOSED = "Zone Closed"
 SWING_EXTERNAL = "External"
 SWING_RECYCLE = "Recycle"
-
-UNREPORTED_TEMPERATURE = 157 #Default temperature when sensor not reported.
 
 
 async def async_setup_entry(
@@ -64,7 +63,7 @@ async def async_setup_entry(
     async_add_entities(zones)
 
 
-class MagiqtouchZone(CoordinatorEntity[MTMODCoordinator], ClimateEntity):
+class MagiqtouchZone(MagiqtouchZoneEntity, ClimateEntity):
     _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_temperature_unit = UnitOfTemperature.CELSIUS #HA < 2026.11
     _attr_precision = PRECISION_WHOLE
@@ -73,40 +72,12 @@ class MagiqtouchZone(CoordinatorEntity[MTMODCoordinator], ClimateEntity):
     _attr_max_temp = 28
 
     def __init__(self, coordinator: MTMODCoordinator, config_entry: MagiqtouchConfigEntry, zone: int, supportedmodes: list[HVACMode]):
-        super().__init__(coordinator)
-        self.zone = zone
+        super().__init__(coordinator, config_entry, zone)
         self._attr_unique_id = f"{config_entry.entry_id}_zone_{zone}"
-        self._attr_name = f"Zone {zone}"
         self._attr_hvac_modes = supportedmodes
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, config_entry.entry_id)},
-            name="Magiqtouch ESP32 Controller",
-            model="Modbus ESP32 Interface",
-            configuration_url=coordinator.url,
-        )
         self._current_temperature: float | None = None
         self._target_temperature: float | None = None
-        self._update_name()
         self._update_from_data()
-
-    @callback
-    def _handle_coordinator_update(self) -> None:
-        previous_name = self._attr_name
-        self._update_name()
-        if self._attr_name != previous_name and self.registry_entry is not None:
-            #HA only stores the name when the entity is added, the device page shows the stored name.
-            er.async_get(self.hass).async_update_entity(self.entity_id, original_name=self._attr_name)
-        self._update_from_data()
-        super()._handle_coordinator_update()
-
-    def _update_name(self) -> None:
-        #Older firmware doesn't report zone names, keep the current name if missing or blank.
-        name = self.coordinator.data.get(f"zone{self.zone}_name")
-        if isinstance(name, str) and (name := name.strip()):
-            self._attr_name = name
-
-    def _update_from_data(self) -> None:
-        raise NotImplementedError
 
     @property
     def native_current_temperature(self) -> float | None:
@@ -119,12 +90,6 @@ class MagiqtouchZone(CoordinatorEntity[MTMODCoordinator], ClimateEntity):
         return self._target_temperature
 
     target_temperature = native_target_temperature #HA < 2026.11
-
-    def _read_current_temperature(self) -> float | None:
-        temperature = self.coordinator.data.get(f"zone{self.zone}_temp_sensor")
-        if temperature == UNREPORTED_TEMPERATURE:
-            return None
-        return temperature
 
     async def async_set_temperature(self, **kwargs: Any) -> None:
         if (hvac_mode := kwargs.get(ATTR_HVAC_MODE)) is not None:
@@ -187,16 +152,8 @@ class MagiqtouchMainZone(MagiqtouchZone):
         self._target_temperature = None
         if hvacmode not in (HVACMode.FAN_ONLY, HVACMode.OFF) and systemmode != MODE_COOLER_MANUAL:
             self._target_temperature = data.get("target_temp")
-        self._current_temperature = None
-        if self.coordinator.legacy_status:
-            #Older firmware reports whole degrees, only updated while using a temperature target.
-            self._attr_precision = PRECISION_WHOLE
-            if systemmode is not None and systemmode > MODE_COOLER_MANUAL:
-                self._current_temperature = self._read_current_temperature()
-        else:
-            #Reported in 0.1 degree steps in every mode, including off. Reads 0 until the panel's first update.
-            self._attr_precision = PRECISION_TENTHS
-            self._current_temperature = self._read_current_temperature() or None
+        self._attr_precision = PRECISION_WHOLE if self.coordinator.legacy_status else PRECISION_TENTHS
+        self._current_temperature = self.coordinator.zone_temperature(self.zone)
 
         #Swing mode used for heater zone open/closed and fan external/recycle.
         self._attr_swing_modes = None
@@ -299,9 +256,7 @@ class MagiqtouchHeaterZone(MagiqtouchZone):
         self._attr_hvac_mode = HVACMode.HEAT if heating and zone_open else HVACMode.OFF
         #Target stays adjustable while the zone is closed.
         self._target_temperature = data.get(f"target_temp_zone{self.zone}") if heating else None
-        self._current_temperature = None
-        if data.get("system_mode") is not None:
-            self._current_temperature = self._read_current_temperature()
+        self._current_temperature = self.coordinator.zone_temperature(self.zone)
 
     async def async_set_hvac_mode(self, hvac_mode: HVACMode) -> None:
         if hvac_mode == HVACMode.OFF:

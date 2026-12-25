@@ -47,6 +47,26 @@ If the module firmware reports zone names (`zone1_name` / `zone2_name`), they ar
 | --- | --- |
 | ![Fan speed menu in Cooler mode](Images/zone1-fan-speed.png) | ![Zone 1 in Fan mode with the Swing option](Images/zone1-fan-mode.png) |
 
+## Sensors
+
+| Entity | Available with | Description |
+| --- | --- | --- |
+| Zone temperature | Each zone | Reading from the zone's control panel. Matches the zone's current temperature above, unknown while the panel isn't reporting one. |
+| Fan Speed | All systems | Speed set by the panel (0–10), including while the fan is set to Temperature. 0 while the system is off. |
+| Auto Clean | Evap | On during an automatic clean or a pad flush. |
+| Quiet Mode | Evap | On while the cooler's quiet mode is on, including while the system is off. |
+| Thermistor Temperature | Heater | Temperature reported by the heater's thermistor. |
+
+The cooler and heater are shown as their own devices, with the model, serial number and software version if the module firmware reports them.
+
+These are disabled by default and can be enabled from the device page. They are updated once a minute, and only requested from the module while enabled:
+
+| Entity | Description |
+| --- | --- |
+| WiFi Signal | Signal strength of the module. |
+| Modbus Port 1 / Port 2 Errors | Percentage of damaged messages on each port since the module restarted. |
+| Modbus Unit No Reply | Percentage of requests to the cooler and heater that had no valid reply since the module restarted. |
+
 ## Logbook
 
 Fan speed changes are recorded in the logbook alongside mode changes:
